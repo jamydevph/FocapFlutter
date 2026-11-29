@@ -1,13 +1,16 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:focapflutter/core/router/app_routes.dart';
+import 'package:focapflutter/core/session/active_session.dart';
 import 'package:focapflutter/core/theme/app_colors.dart';
 import 'package:focapflutter/core/theme/app_shape.dart';
 import 'package:focapflutter/core/theme/app_typography.dart';
 import 'package:focapflutter/core/widgets/focap_error_row.dart';
 import 'package:focapflutter/core/widgets/focap_primary_button.dart';
 import 'package:focapflutter/ui/auth/widgets/auth_layout.dart';
+import 'package:focapflutter/data/models/focus_session.dart';
 import 'package:focapflutter/ui/permissions/permissions_view_model.dart';
+import 'package:focapflutter/ui/session/end_session_sheet.dart';
 import 'package:go_router/go_router.dart';
 
 class PermissionsScreen extends ConsumerWidget {
@@ -19,6 +22,7 @@ class PermissionsScreen extends ConsumerWidget {
     final state = ref.watch(permissionsViewModelProvider);
     final viewModel = ref.read(permissionsViewModelProvider.notifier);
     final failure = state.failureMessage;
+    final session = ref.watch(activeSessionProvider).value;
 
     return AuthPlainLayout(
       content: Column(
@@ -60,12 +64,22 @@ class PermissionsScreen extends ConsumerWidget {
           ],
         ],
       ),
-      button: FocapPrimaryButton(
-        label: 'Open Accessibility settings',
-        busyLabel: 'Opening Accessibility settings',
-        showExternal: true,
-        busy: state.opening,
-        onPressed: viewModel.openSettings,
+      button: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          FocapPrimaryButton(
+            label: 'Open Accessibility settings',
+            busyLabel: 'Opening Accessibility settings',
+            showExternal: true,
+            busy: state.opening,
+            onPressed: viewModel.openSettings,
+          ),
+          if (session != null) ...[
+            const SizedBox(height: 12),
+            _EndSessionAction(session: session),
+          ],
+        ],
       ),
       footer: Padding(
         padding: const EdgeInsets.only(
@@ -73,7 +87,9 @@ class PermissionsScreen extends ConsumerWidget {
           bottom: AuthLayout.footerSlack,
         ),
         child: Text(
-          'You can turn it off any time.',
+          session == null
+              ? 'You can turn it off any time.'
+              : 'Apps aren’t blocked until it’s back on.',
           textAlign: TextAlign.center,
           style: FocapText.bodySmall.copyWith(color: colors.soft),
         ),
@@ -400,4 +416,56 @@ class _GlyphPainter extends CustomPainter {
   @override
   bool shouldRepaint(_GlyphPainter oldDelegate) =>
       oldDelegate.glyph != glyph || oldDelegate.color != color;
+}
+
+class _EndSessionAction extends ConsumerStatefulWidget {
+  const _EndSessionAction({required this.session});
+
+  final FocusSession session;
+
+  @override
+  ConsumerState<_EndSessionAction> createState() => _EndSessionActionState();
+}
+
+class _EndSessionActionState extends ConsumerState<_EndSessionAction> {
+  static const failedMessage = 'Couldn’t end the session. Try again.';
+
+  var _ending = false;
+  var _failed = false;
+
+  Future<void> _end() async {
+    if (_ending) return;
+    setState(() {
+      _ending = true;
+      _failed = false;
+    });
+    final outcome = await confirmAndEndSession(context, ref, widget.session);
+    if (!mounted) return;
+    setState(() {
+      _ending = false;
+      _failed = outcome == EndSessionOutcome.failed;
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (_failed) ...[
+          const FocapErrorRow(failedMessage),
+          const SizedBox(height: 12),
+        ],
+        SessionSheetButton(
+          label: 'End session',
+          height: 50,
+          fill: colors.block,
+          foreground: colors.blockText,
+          onPressed: _ending ? null : _end,
+        ),
+      ],
+    );
+  }
 }

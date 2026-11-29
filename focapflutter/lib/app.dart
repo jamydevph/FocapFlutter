@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:focapflutter/core/router/app_router.dart';
+import 'package:focapflutter/core/session/active_session.dart';
 import 'package:focapflutter/core/theme/app_theme.dart';
 import 'package:focapflutter/core/theme/theme_mode_provider.dart';
 
@@ -9,6 +10,7 @@ class FocapApp extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    ref.listen(activeSessionProvider, (previous, next) {});
     return MaterialApp.router(
       title: 'Focap',
       debugShowCheckedModeBanner: false,
