@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart' show StringCharacters;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:focapflutter/core/permissions/accessibility_status.dart';
+import 'package:focapflutter/core/session/active_session.dart';
 import 'package:focapflutter/core/theme/theme_mode_provider.dart';
 import 'package:focapflutter/data/models/app_info.dart';
 import 'package:focapflutter/data/repositories/account_repository_provider.dart';
@@ -223,6 +224,9 @@ class StartFocusViewModel extends Notifier<StartFocusState> {
       if (result.outcome == StartOutcome.failed) {
         _fail(failedMessage);
         return result.outcome;
+      }
+      if (result.outcome == StartOutcome.started) {
+        ref.invalidate(activeSessionProvider);
       }
       state = const StartFocusState();
       return result.outcome;

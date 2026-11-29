@@ -98,6 +98,37 @@ class SessionRepository {
     return StartResult(StartOutcome.started, active);
   }
 
+  Future<FocusSession?> running(String userId) async {
+    final active = await forUser(userId, statuses: {SessionStatus.active});
+    final newest = active.firstOrNull;
+    if (newest == null) return null;
+    if (_clock() >= newest.endsAt) return newest;
+    final String? nativeId;
+    try {
+      nativeId = (await _blocker.getActiveSession())?.sessionId;
+    } on Object catch (error, stack) {
+      _report(error, stack, 'reading the native session');
+      return newest;
+    }
+    if (nativeId == newest.id) return newest;
+    final cancelled = SessionRules.cancel(newest, now: _clock());
+    await _trySave(cancelled, 'saving a session native no longer has');
+    return null;
+  }
+
+  Future<FocusSession> end(FocusSession session) async {
+    await _blocker.endSession();
+    final ended = SessionRules.cancel(session, now: _clock());
+    await _trySave(ended, 'saving an ended session');
+    return ended;
+  }
+
+  Future<FocusSession> complete(FocusSession session) async {
+    final completed = SessionRules.expire(session, now: _clock());
+    await save(completed);
+    return completed;
+  }
+
   Future<FocusSession?> _settleOpenSessions(String userId) async {
     final open = await forUser(
       userId,
