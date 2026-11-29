@@ -3,10 +3,13 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart' show StringCharacters;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:focapflutter/core/permissions/accessibility_status.dart';
+import 'package:focapflutter/core/theme/theme_mode_provider.dart';
 import 'package:focapflutter/data/models/app_info.dart';
 import 'package:focapflutter/data/repositories/account_repository_provider.dart';
 import 'package:focapflutter/data/repositories/auth_repository_provider.dart';
 import 'package:focapflutter/data/repositories/local_data_providers.dart';
+import 'package:focapflutter/data/repositories/session_repository.dart';
 import 'package:focapflutter/domain/session_rules.dart';
 
 String greetingFor(DateTime time, String name) {
@@ -170,4 +173,79 @@ class BlockedAppsViewModel extends AsyncNotifier<BlockedAppsSummary> {
 final blockedAppsProvider =
     AsyncNotifierProvider.autoDispose<BlockedAppsViewModel, BlockedAppsSummary>(
       BlockedAppsViewModel.new,
+    );
+
+@immutable
+class StartFocusState {
+  const StartFocusState({this.starting = false, this.failureMessage});
+
+  final bool starting;
+  final String? failureMessage;
+}
+
+class StartFocusViewModel extends Notifier<StartFocusState> {
+  static const failedMessage = 'Couldn’t start the session. Try again.';
+  static const signedOutMessage = 'Sign in again to start a session.';
+  static const noAppsMessage = 'Pick at least one app first.';
+
+  @override
+  StartFocusState build() => const StartFocusState();
+
+  void clearFailure() {
+    if (state.failureMessage != null) state = const StartFocusState();
+  }
+
+  Future<StartOutcome?> start() async {
+    if (state.starting) return null;
+    state = const StartFocusState(starting: true);
+    final user = ref.read(authRepositoryProvider).currentUser;
+    if (user == null) return _fail(signedOutMessage);
+    final sessions = ref.read(sessionRepositoryProvider);
+    final minutes = ref.read(selectedDurationProvider);
+    final themeMode = ref.read(themeModeProvider);
+    try {
+      final packages = await ref
+          .read(appSelectionRepositoryProvider)
+          .blockedPackages();
+      if (!ref.mounted) return null;
+      if (packages.isEmpty) return _fail(noAppsMessage);
+      final result = await sessions.start(
+        userId: user.uid,
+        durationMinutes: minutes,
+        packages: packages.toList()..sort(),
+        themeMode: themeMode,
+      );
+      if (!ref.mounted) return result.outcome;
+      if (result.outcome == StartOutcome.refused) {
+        await ref.read(accessibilityEnabledProvider.notifier).refresh();
+        if (!ref.mounted) return result.outcome;
+      }
+      if (result.outcome == StartOutcome.failed) {
+        _fail(failedMessage);
+        return result.outcome;
+      }
+      state = const StartFocusState();
+      return result.outcome;
+    } on Object catch (error, stack) {
+      FlutterError.reportError(
+        FlutterErrorDetails(
+          exception: error,
+          stack: stack,
+          library: 'dashboard',
+          context: ErrorDescription('while starting a session'),
+        ),
+      );
+      return _fail(failedMessage);
+    }
+  }
+
+  StartOutcome? _fail(String message) {
+    if (ref.mounted) state = StartFocusState(failureMessage: message);
+    return null;
+  }
+}
+
+final startFocusProvider =
+    NotifierProvider.autoDispose<StartFocusViewModel, StartFocusState>(
+      StartFocusViewModel.new,
     );

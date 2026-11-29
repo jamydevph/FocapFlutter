@@ -7,8 +7,10 @@ import 'package:focapflutter/core/router/app_routes.dart';
 import 'package:focapflutter/core/theme/app_colors.dart';
 import 'package:focapflutter/core/theme/app_shape.dart';
 import 'package:focapflutter/core/theme/app_typography.dart';
+import 'package:focapflutter/core/widgets/focap_error_row.dart';
 import 'package:focapflutter/core/widgets/tabular_text.dart';
 import 'package:focapflutter/data/models/app_info.dart';
+import 'package:focapflutter/data/repositories/session_repository.dart';
 import 'package:focapflutter/ui/auth/widgets/auth_layout.dart';
 import 'package:focapflutter/ui/dashboard/dashboard_view_model.dart';
 import 'package:focapflutter/ui/dashboard/duration_sheet.dart';
@@ -40,8 +42,22 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
 
   Future<void> _openApps(BuildContext context) => context.push(AppRoutes.apps);
 
+  Future<void> _start() async {
+    final outcome = await ref.read(startFocusProvider.notifier).start();
+    if (!mounted) return;
+    switch (outcome) {
+      case StartOutcome.started:
+        await context.push(AppRoutes.session);
+      case StartOutcome.refused:
+        context.go(AppRoutes.permissions);
+      case StartOutcome.failed || null:
+        break;
+    }
+  }
+
   Future<void> _openCustom() async {
     final duration = ref.read(selectedDurationProvider.notifier);
+    ref.read(startFocusProvider.notifier).clearFailure();
     final picked = await showDurationSheet(
       context,
       initial: ref.read(selectedDurationProvider),
@@ -62,6 +78,8 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
     final minutes = ref.watch(selectedDurationProvider);
     final apps = ref.watch(blockedAppsProvider);
     final appCount = apps.value?.count ?? 0;
+    final start = ref.watch(startFocusProvider);
+    final startFailure = start.failureMessage;
 
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: SystemUiOverlayStyle(
@@ -86,8 +104,13 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
               _HeroCard(
                 minutes: minutes,
                 canStart: appCount > 0,
-                onStart: () => context.push(AppRoutes.session),
+                starting: start.starting,
+                onStart: _start,
               ),
+              if (startFailure != null) ...[
+                const SizedBox(height: 12),
+                FocapErrorRow(startFailure),
+              ],
               const SizedBox(height: 20),
               Text(
                 'Duration',
@@ -96,7 +119,10 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
               const SizedBox(height: 10),
               _DurationChips(
                 selected: minutes,
-                onPreset: ref.read(selectedDurationProvider.notifier).select,
+                onPreset: (minutes) {
+                  ref.read(startFocusProvider.notifier).clearFailure();
+                  ref.read(selectedDurationProvider.notifier).select(minutes);
+                },
                 onCustom: _openCustom,
               ),
               const SizedBox(height: 20),
@@ -199,11 +225,13 @@ class _HeroCard extends StatelessWidget {
   const _HeroCard({
     required this.minutes,
     required this.canStart,
+    required this.starting,
     required this.onStart,
   });
 
   final int minutes;
   final bool canStart;
+  final bool starting;
   final VoidCallback onStart;
 
   static const _status = Color(0xFFD6D8F0);
@@ -300,7 +328,10 @@ class _HeroCard extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(height: 16),
-                  _StartButton(onTap: canStart ? onStart : null),
+                  _StartButton(
+                    busy: starting,
+                    onTap: canStart && !starting ? onStart : null,
+                  ),
                 ],
               ),
             ),
@@ -333,8 +364,9 @@ class _Ring extends StatelessWidget {
 }
 
 class _StartButton extends StatelessWidget {
-  const _StartButton({required this.onTap});
+  const _StartButton({required this.busy, required this.onTap});
 
+  final bool busy;
   final VoidCallback? onTap;
 
   @override
@@ -345,11 +377,15 @@ class _StartButton extends StatelessWidget {
     return Semantics(
       button: true,
       enabled: enabled,
-      label: enabled ? 'Start focus' : 'Start focus, pick an app first',
+      label: busy
+          ? 'Starting the session'
+          : enabled
+          ? 'Start focus'
+          : 'Start focus, pick an app first',
       onTap: onTap,
       excludeSemantics: true,
       child: Opacity(
-        opacity: enabled ? 1 : 0.5,
+        opacity: enabled || busy ? 1 : 0.5,
         child: DecoratedBox(
           decoration: BoxDecoration(
             borderRadius: radius,
@@ -369,25 +405,35 @@ class _StartButton extends StatelessWidget {
               onTap: onTap,
               child: ConstrainedBox(
                 constraints: const BoxConstraints(minHeight: 54),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    CustomPaint(
-                      size: const Size.square(18),
-                      painter: _PlayPainter(colors.onAccent),
-                    ),
-                    const SizedBox(width: 10),
-                    Flexible(
-                      child: Text(
-                        'Start focus',
-                        style: FocapText.row.copyWith(
-                          fontSize: 16,
-                          color: colors.onAccent,
+                child: busy
+                    ? Center(
+                        child: SizedBox.square(
+                          dimension: 22,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2.5,
+                            color: colors.onAccent,
+                          ),
                         ),
+                      )
+                    : Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          CustomPaint(
+                            size: const Size.square(18),
+                            painter: _PlayPainter(colors.onAccent),
+                          ),
+                          const SizedBox(width: 10),
+                          Flexible(
+                            child: Text(
+                              'Start focus',
+                              style: FocapText.row.copyWith(
+                                fontSize: 16,
+                                color: colors.onAccent,
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
-                    ),
-                  ],
-                ),
               ),
             ),
           ),
