@@ -11,9 +11,11 @@ final localDatabaseProvider = Provider<LocalDatabase>(
   ),
 );
 
-final appSelectionRepositoryProvider = Provider<AppSelectionRepository>(
-  (ref) => AppSelectionRepository(ref.watch(localDatabaseProvider)),
-);
+final appSelectionRepositoryProvider = Provider<AppSelectionRepository>((ref) {
+  final repository = AppSelectionRepository(ref.watch(localDatabaseProvider));
+  ref.onDispose(repository.dispose);
+  return repository;
+});
 
 final sessionRepositoryProvider = Provider<SessionRepository>(
   (ref) => SessionRepository(ref.watch(localDatabaseProvider)),

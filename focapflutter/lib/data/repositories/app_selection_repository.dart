@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:focapflutter/data/models/app_selection.dart';
 import 'package:focapflutter/data/services/local_database.dart';
 
@@ -7,6 +9,9 @@ class AppSelectionRepository {
 
   final LocalDatabase _database;
   final DateTime Function() _clock;
+  final _changes = StreamController<void>.broadcast();
+
+  Stream<void> get changes => _changes.stream;
 
   Future<List<AppSelection>> load() async =>
       (await _database.selections()).map(_fromRow).toList();
@@ -28,6 +33,7 @@ class AppSelectionRepository {
       updatedAt: _clock().millisecondsSinceEpoch,
     );
     await _database.upsertSelection(_toRow(selection));
+    _changes.add(null);
     return selection;
   }
 
@@ -38,8 +44,12 @@ class AppSelectionRepository {
       for (final selection in await load())
         if (!installed.contains(selection.packageName)) selection.packageName,
     ];
-    return _database.deleteSelections(missing);
+    final removed = await _database.deleteSelections(missing);
+    if (removed > 0) _changes.add(null);
+    return removed;
   }
+
+  void dispose() => _changes.close();
 
   AppSelection _fromRow(Map<String, Object?> row) => AppSelection(
     packageName: row['package_name']! as String,
