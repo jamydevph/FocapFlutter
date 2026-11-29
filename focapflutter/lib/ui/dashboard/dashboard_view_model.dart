@@ -1,6 +1,13 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart' show StringCharacters;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:focapflutter/data/models/app_info.dart';
 import 'package:focapflutter/data/repositories/account_repository_provider.dart';
 import 'package:focapflutter/data/repositories/auth_repository_provider.dart';
+import 'package:focapflutter/data/repositories/local_data_providers.dart';
+import 'package:focapflutter/domain/session_rules.dart';
 
 String greetingFor(DateTime time, String name) {
   final part = switch (time.hour) {
@@ -11,10 +18,156 @@ String greetingFor(DateTime time, String name) {
   return 'Good $part, $name';
 }
 
+String? _firstName(Ref ref) {
+  final saved = ref.watch(savedNamesProvider).value?.firstName?.trim();
+  if (saved != null && saved.isNotEmpty) return saved;
+  final fallback = ref
+      .watch(authRepositoryProvider)
+      .currentUser
+      ?.displayName
+      ?.trim();
+  return fallback == null || fallback.isEmpty ? null : fallback;
+}
+
 final dashboardGreetingProvider = Provider.autoDispose<String?>((ref) {
-  final saved = ref.watch(savedNamesProvider).value?.firstName;
-  final fallback = ref.watch(authRepositoryProvider).currentUser?.displayName;
-  final name = (saved?.trim().isNotEmpty ?? false) ? saved! : fallback?.trim();
-  if (name == null || name.isEmpty) return null;
-  return greetingFor(DateTime.now(), name);
+  final name = _firstName(ref);
+  return name == null ? null : greetingFor(DateTime.now(), name);
 });
+
+final dashboardInitialProvider = Provider.autoDispose<String>((ref) {
+  final source =
+      _firstName(ref) ?? ref.watch(authRepositoryProvider).currentUser?.email;
+  final letter = source?.trim().characters.firstOrNull;
+  return letter == null ? '?' : letter.toUpperCase();
+});
+
+abstract final class FocusDurations {
+  static const presets = [15, 30, 45, 60, 90, 120];
+  static const initial = 30;
+  static const step = 5;
+  static const sheetMin = SessionRules.minDurationMinutes;
+  static const max = SessionRules.maxDurationMinutes;
+
+  static int get min => kDebugMode
+      ? SessionRules.debugMinDurationMinutes
+      : SessionRules.minDurationMinutes;
+
+  static String chipLabel(int minutes) {
+    final hours = minutes ~/ 60;
+    final rest = minutes % 60;
+    if (hours == 0) return '${minutes}m';
+    if (rest == 0) return '${hours}h';
+    return '${hours}h $rest';
+  }
+
+  static String clock(int minutes) {
+    final hours = minutes ~/ 60;
+    final rest = (minutes % 60).toString().padLeft(2, '0');
+    return hours == 0 ? '$rest:00' : '$hours:$rest:00';
+  }
+
+  static String spoken(int minutes) {
+    final hours = minutes ~/ 60;
+    final rest = minutes % 60;
+    final hourText = hours == 1 ? '1 hour' : '$hours hours';
+    if (hours == 0) return '$rest min';
+    if (rest == 0) return hourText;
+    return '$hourText $rest min';
+  }
+}
+
+class SelectedDuration extends Notifier<int> {
+  @override
+  int build() => FocusDurations.initial;
+
+  void select(int minutes) =>
+      state = minutes.clamp(FocusDurations.min, FocusDurations.max);
+}
+
+final selectedDurationProvider = NotifierProvider<SelectedDuration, int>(
+  SelectedDuration.new,
+);
+
+@immutable
+class BlockedAppsSummary {
+  const BlockedAppsSummary({
+    this.count = 0,
+    this.badges = const [],
+    this.messengerStaysOpen = false,
+  });
+
+  static const messengerPackage = 'com.facebook.orca';
+
+  final int count;
+  final List<AppInfo> badges;
+  final bool messengerStaysOpen;
+}
+
+class BlockedAppsViewModel extends AsyncNotifier<BlockedAppsSummary> {
+  static const _badgeCount = 3;
+
+  @override
+  Future<BlockedAppsSummary> build() async {
+    final selections = ref.read(appSelectionRepositoryProvider);
+    final subscription = selections.changes.listen((_) => ref.invalidateSelf());
+    ref.onDispose(subscription.cancel);
+    final blocked = await selections.blockedPackages();
+    final installedRepository = ref.read(installedAppsRepositoryProvider);
+    final cached = installedRepository.cached;
+    final apps = cached ?? await _loadApps();
+    if (cached != null && !installedRepository.isFresh) {
+      unawaited(_refreshApps());
+    }
+    return _summarize(blocked, apps);
+  }
+
+  Future<List<AppInfo>> _loadApps() async {
+    try {
+      return await ref.read(installedAppsRepositoryProvider).load();
+    } on Object catch (error, stack) {
+      FlutterError.reportError(
+        FlutterErrorDetails(
+          exception: error,
+          stack: stack,
+          library: 'dashboard',
+          context: ErrorDescription('while loading app icons'),
+        ),
+      );
+      return const [];
+    }
+  }
+
+  Future<void> _refreshApps() async {
+    final apps = await _loadApps();
+    if (!ref.mounted || apps.isEmpty) return;
+    final blocked = await ref
+        .read(appSelectionRepositoryProvider)
+        .blockedPackages();
+    if (!ref.mounted) return;
+    state = AsyncData(_summarize(blocked, apps));
+  }
+
+  BlockedAppsSummary _summarize(Set<String> blocked, List<AppInfo> apps) {
+    final installed = {for (final app in apps) app.packageName: app};
+    final picked = apps.isEmpty
+        ? blocked
+        : blocked.where(installed.containsKey).toSet();
+    return BlockedAppsSummary(
+      count: picked.length,
+      badges: [
+        for (final app in apps)
+          if (picked.contains(app.packageName)) app,
+      ].take(_badgeCount).toList(),
+      messengerStaysOpen:
+          installed.containsKey(BlockedAppsSummary.messengerPackage) &&
+          !picked.contains(BlockedAppsSummary.messengerPackage),
+    );
+  }
+
+  void refresh() => ref.invalidateSelf();
+}
+
+final blockedAppsProvider =
+    AsyncNotifierProvider.autoDispose<BlockedAppsViewModel, BlockedAppsSummary>(
+      BlockedAppsViewModel.new,
+    );
