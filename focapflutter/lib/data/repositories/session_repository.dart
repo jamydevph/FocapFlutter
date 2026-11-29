@@ -1,15 +1,187 @@
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart' show ThemeMode;
 
 import 'package:focapflutter/data/models/focus_session.dart';
 import 'package:focapflutter/data/models/session_status.dart';
+import 'package:focapflutter/data/repositories/start_debug_switches.dart';
+import 'package:focapflutter/data/services/blocker/blocker_platform.dart';
 import 'package:focapflutter/data/services/local_database.dart';
+import 'package:focapflutter/domain/session_rules.dart';
+import 'package:uuid/uuid.dart';
+
+enum StartOutcome { started, refused, failed }
+
+@immutable
+class StartResult {
+  const StartResult(this.outcome, this.session);
+
+  final StartOutcome outcome;
+  final FocusSession session;
+}
 
 class SessionRepository {
-  SessionRepository(this._database);
+  SessionRepository(
+    this._database, {
+    required this._blocker,
+    required this._debugSwitches,
+    int Function()? clock,
+  }) : _clock = clock ?? (() => DateTime.now().millisecondsSinceEpoch);
+
+  static const deviceIdKey = 'device_id';
 
   final LocalDatabase _database;
+  final BlockerPlatform _blocker;
+  final StartDebugSwitches _debugSwitches;
+  final int Function() _clock;
+
+  Future<StartResult> start({
+    required String userId,
+    required int durationMinutes,
+    required List<String> packages,
+    required ThemeMode themeMode,
+    bool endSoundOn = true,
+  }) async {
+    final refuse = _debugSwitches.takeRefuse();
+    final fail = _debugSwitches.takeFail();
+
+    final running = await _settleOpenSessions(userId);
+    if (running != null) return StartResult(StartOutcome.started, running);
+
+    final deviceId = _database.meta(deviceIdKey) ?? 'unknown';
+    final id = const Uuid().v4();
+    final tappedAt = _clock();
+
+    if (refuse || !await _accessibilityOn()) {
+      final refused = SessionRules.refused(
+        id: id,
+        userId: userId,
+        deviceId: deviceId,
+        durationMinutes: durationMinutes,
+        packages: packages,
+        now: tappedAt,
+        allowDebugDuration: kDebugMode,
+      );
+      await _trySave(refused, 'saving a refused start');
+      return StartResult(StartOutcome.refused, refused);
+    }
+
+    final pending = SessionRules.pending(
+      id: id,
+      userId: userId,
+      deviceId: deviceId,
+      durationMinutes: durationMinutes,
+      packages: packages,
+      now: tappedAt,
+      allowDebugDuration: kDebugMode,
+    );
+    await save(pending);
+
+    final started = !fail && await _startNative(pending, themeMode, endSoundOn);
+    if (!started) {
+      final failed = SessionRules.failStart(pending, now: _clock());
+      await _trySave(failed, 'saving a failed start');
+      return StartResult(StartOutcome.failed, failed);
+    }
+
+    final active = SessionRules.activate(pending, now: _clock());
+    try {
+      await save(active);
+    } on Object catch (error, stack) {
+      _report(error, stack, 'saving a started session');
+      await _endNative();
+      final failed = SessionRules.failStart(pending, now: _clock());
+      await _trySave(failed, 'saving a failed start');
+      return StartResult(StartOutcome.failed, failed);
+    }
+    return StartResult(StartOutcome.started, active);
+  }
+
+  Future<FocusSession?> _settleOpenSessions(String userId) async {
+    final open = await forUser(
+      userId,
+      statuses: {SessionStatus.pending, SessionStatus.active},
+    );
+    if (open.isEmpty) return null;
+    final nativeId = await _nativeSessionId();
+    final now = _clock();
+    FocusSession? running;
+    for (final session in open) {
+      final settled = SessionRules.reconcile(
+        session,
+        nativeSessionId: nativeId,
+        now: now,
+      );
+      if (settled != session) await save(settled);
+      if (SessionRules.isRunning(settled, now: now)) running = settled;
+    }
+    return running;
+  }
+
+  Future<String?> _nativeSessionId() async {
+    try {
+      return (await _blocker.getActiveSession())?.sessionId;
+    } on Object catch (error, stack) {
+      _report(error, stack, 'reading the native session');
+      return null;
+    }
+  }
+
+  Future<bool> _accessibilityOn() async {
+    try {
+      return await _blocker.isAccessibilityEnabled();
+    } on Object catch (error, stack) {
+      _report(error, stack, 'reading the Accessibility switch');
+      return false;
+    }
+  }
+
+  Future<bool> _startNative(
+    FocusSession session,
+    ThemeMode themeMode,
+    bool endSoundOn,
+  ) async {
+    try {
+      final started = await _blocker.startSession(
+        sessionId: session.id,
+        endsAtMillis: session.endsAt,
+        packages: session.selectedPackages,
+        endSoundOn: endSoundOn,
+        themeMode: themeMode,
+      );
+      return started || await _nativeSessionId() == session.id;
+    } on Object catch (error, stack) {
+      _report(error, stack, 'starting the native session');
+      return await _nativeSessionId() == session.id;
+    }
+  }
+
+  Future<void> _endNative() async {
+    try {
+      await _blocker.endSession();
+    } on Object catch (error, stack) {
+      _report(error, stack, 'ending the native session');
+    }
+  }
+
+  Future<void> _trySave(FocusSession session, String action) async {
+    try {
+      await save(session);
+    } on Object catch (error, stack) {
+      _report(error, stack, action);
+    }
+  }
+
+  void _report(Object error, StackTrace stack, String action) =>
+      FlutterError.reportError(
+        FlutterErrorDetails(
+          exception: error,
+          stack: stack,
+          library: 'session repository',
+          context: ErrorDescription('while $action'),
+        ),
+      );
 
   Future<void> save(FocusSession session) =>
       _database.upsertSession(_toRow(session));
