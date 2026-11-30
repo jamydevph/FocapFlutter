@@ -19,10 +19,17 @@ class FocapAccessibilityService : AccessibilityService() {
     override fun onServiceConnected() {
         super.onServiceConnected()
         foregroundPackage = null
+        val session = sessionStore.active()
         if (isDebuggable) {
-            val session = sessionStore.active()
             Log.d(LOG_TAG, "Service connected; active session: ${session?.sessionId ?: "none"}")
         }
+        if (session != null && session.endSoundOn) restoreSessionEndAlarm(session)
+    }
+
+    private fun restoreSessionEndAlarm(session: ActiveSession) {
+        runCatching { SessionEndAlarm(this).schedule(session) }
+            .onSuccess { if (isDebuggable) Log.d(LOG_TAG, "Session-end alarm set for ${session.sessionId}") }
+            .onFailure { Log.w(LOG_TAG, "Session-end alarm could not be set", it) }
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
