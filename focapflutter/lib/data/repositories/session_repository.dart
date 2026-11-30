@@ -67,13 +67,15 @@ class SessionRepository {
       return StartResult(StartOutcome.refused, refused);
     }
 
+    if (endSoundOn) await _askForNotifications();
+
     final pending = SessionRules.pending(
       id: id,
       userId: userId,
       deviceId: deviceId,
       durationMinutes: durationMinutes,
       packages: packages,
-      now: tappedAt,
+      now: _clock(),
       allowDebugDuration: kDebugMode,
     );
     await save(pending);
@@ -156,6 +158,15 @@ class SessionRepository {
     } on Object catch (error, stack) {
       _report(error, stack, 'reading the native session');
       return null;
+    }
+  }
+
+  Future<void> _askForNotifications() async {
+    try {
+      if (await _blocker.areNotificationsEnabled()) return;
+      await _blocker.requestNotificationPermission();
+    } on Object catch (error, stack) {
+      _report(error, stack, 'asking for notifications');
     }
   }
 

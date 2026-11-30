@@ -7,4 +7,8 @@
     <string name="block_time_left_spoken">%1$s left</string>
     <string name="block_go_home">Go home</string>
     <string name="block_footnote">Want out early? End the session in Focap.</string>
+    <string name="session_end_title">Focus session complete</string>
+    <string name="session_end_text">Your apps are open again.</string>
+    <string name="session_end_channel_name">Session end</string>
+    <string name="session_end_channel_description">Plays a short chime when a focus session ends.</string>
 </resources>
