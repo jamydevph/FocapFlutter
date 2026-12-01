@@ -276,6 +276,21 @@ class DebugViewModel extends Notifier<DebugState> {
         );
   });
 
+  Future<void> leavePendingSession({required bool nativeStarted}) =>
+      _writeLocalData(() async {
+        final user = ref.read(authRepositoryProvider).currentUser;
+        if (user == null) throw StateError('sign in first');
+        await ref
+            .read(sessionRepositoryProvider)
+            .leavePendingForDebug(
+              userId: user.uid,
+              durationMinutes: testSessionLength.inMinutes,
+              packages: const [testPackage],
+              themeMode: ref.read(themeModeProvider),
+              nativeStarted: nativeStarted,
+            );
+      });
+
   Future<void> _writeLocalData(Future<void> Function() write) async {
     if (!ref.mounted || state.writingLocalData) return;
     state = state.copyWith(writingLocalData: true);

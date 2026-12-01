@@ -14,6 +14,8 @@ abstract final class AppRoutes {
 
   static const public = {login, register, forgotPassword};
 
+  static const jumpToSessionFrom = {dashboard, history, settings, apps};
+
   static const reachableWithoutAccessibility = {
     permissions,
     settings,

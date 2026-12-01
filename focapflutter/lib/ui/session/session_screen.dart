@@ -72,21 +72,27 @@ class _SessionScreenState extends ConsumerState<SessionScreen> {
         statusBarColor: Colors.transparent,
         systemNavigationBarColor: colors.heroDeep,
       ),
-      child: Scaffold(
-        backgroundColor: colors.heroDeep,
-        body: session == null
-            ? const SizedBox.expand()
-            : _Countdown(
-                session: session,
-                builder: (context, left) => _SessionBody(
+      child: PopScope(
+        canPop: false,
+        onPopInvokedWithResult: (didPop, result) {
+          if (!didPop) context.go(AppRoutes.history);
+        },
+        child: Scaffold(
+          backgroundColor: colors.heroDeep,
+          body: session == null
+              ? const SizedBox.expand()
+              : _Countdown(
                   session: session,
-                  left: left,
-                  apps: apps,
-                  ending: _ending,
-                  failure: _failure,
-                  onEnd: () => _end(session),
+                  builder: (context, left) => _SessionBody(
+                    session: session,
+                    left: left,
+                    apps: apps,
+                    ending: _ending,
+                    failure: _failure,
+                    onEnd: () => _end(session),
+                  ),
                 ),
-              ),
+        ),
       ),
     );
   }

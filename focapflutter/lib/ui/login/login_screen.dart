@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:focapflutter/core/router/app_routes.dart';
+import 'package:focapflutter/core/session/active_session.dart';
 import 'package:focapflutter/core/theme/app_colors.dart';
 import 'package:focapflutter/core/theme/app_typography.dart';
 import 'package:focapflutter/core/widgets/focap_error_row.dart';
@@ -35,8 +36,19 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   final _emailFocus = FocusNode();
   final _passwordFocus = FocusNode();
 
+  late final AppLifecycleListener _lifecycle;
+
+  @override
+  void initState() {
+    super.initState();
+    _lifecycle = AppLifecycleListener(
+      onResume: () => ref.invalidate(nativeSessionRunningProvider),
+    );
+  }
+
   @override
   void dispose() {
+    _lifecycle.dispose();
     _email.dispose();
     _password.dispose();
     _emailFocus.dispose();
@@ -66,6 +78,8 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   Widget build(BuildContext context) {
     final state = ref.watch(loginViewModelProvider);
     final viewModel = ref.read(loginViewModelProvider.notifier);
+    final sessionRunning =
+        ref.watch(nativeSessionRunningProvider).value ?? false;
 
     return AuthLayout(
       heroSpec: _heroSpec,
@@ -82,18 +96,27 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
           ),
         ],
       ),
-      card: AutofillGroup(
-        onDisposeAction: AutofillContextAction.cancel,
-        child: _LoginForm(
-          state: state,
-          email: _email,
-          password: _password,
-          emailFocus: _emailFocus,
-          passwordFocus: _passwordFocus,
-          onEmailChanged: viewModel.emailChanged,
-          onPasswordChanged: viewModel.passwordChanged,
-          onSubmit: _submit,
-        ),
+      card: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          AutofillGroup(
+            onDisposeAction: AutofillContextAction.cancel,
+            child: _LoginForm(
+              state: state,
+              email: _email,
+              password: _password,
+              emailFocus: _emailFocus,
+              passwordFocus: _passwordFocus,
+              onEmailChanged: viewModel.emailChanged,
+              onPasswordChanged: viewModel.passwordChanged,
+              onSubmit: _submit,
+            ),
+          ),
+          if (sessionRunning) ...[
+            const SizedBox(height: 18),
+            const _SessionRunningNotice(),
+          ],
+        ],
       ),
       button: FocapPrimaryButton(
         label: 'Log in',
@@ -201,6 +224,46 @@ class _LoginForm extends StatelessWidget {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _SessionRunningNotice extends StatelessWidget {
+  const _SessionRunningNotice();
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    return Semantics(
+      container: true,
+      liveRegion: true,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: colors.accentSoft,
+          borderRadius: const BorderRadius.all(Radius.circular(18)),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'A focus session is running',
+                style: FocapText.row.copyWith(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w600,
+                  color: colors.accentText,
+                ),
+              ),
+              const SizedBox(height: 2),
+              Text(
+                'Sign in to see it. Your apps stay blocked until the timer ends.',
+                style: FocapText.bodySmall.copyWith(color: colors.ink),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }
