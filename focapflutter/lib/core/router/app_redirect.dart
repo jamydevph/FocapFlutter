@@ -31,10 +31,13 @@ class AuthSession extends Notifier<bool> {
 
 final isSignedInProvider = NotifierProvider<AuthSession, bool>(AuthSession.new);
 
+enum SessionRoute { unknown, none, running }
+
 String? appRedirect(
   GoRouterState state, {
   required bool signedIn,
   required bool accessibilityOn,
+  required SessionRoute session,
 }) {
   final location = state.matchedLocation;
   final isPublic = AppRoutes.public.contains(location);
@@ -46,5 +49,10 @@ String? appRedirect(
         : AppRoutes.permissions;
   }
   if (location == AppRoutes.permissions) return AppRoutes.dashboard;
-  return null;
+  return switch (session) {
+    SessionRoute.running when location == AppRoutes.dashboard =>
+      AppRoutes.session,
+    SessionRoute.none when location == AppRoutes.session => AppRoutes.dashboard,
+    _ => null,
+  };
 }

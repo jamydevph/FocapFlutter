@@ -35,6 +35,13 @@ class SessionRepository {
   final BlockerPlatform _blocker;
   final StartDebugSwitches _debugSwitches;
   final int Function() _clock;
+  Future<void> _queue = Future.value();
+
+  Future<T> _serial<T>(Future<T> Function() work) {
+    final result = _queue.then((_) => work());
+    _queue = result.then<void>((_) {}, onError: (Object _) {});
+    return result;
+  }
 
   Future<StartResult> start({
     required String userId,
@@ -42,11 +49,27 @@ class SessionRepository {
     required List<String> packages,
     required ThemeMode themeMode,
     bool endSoundOn = true,
+  }) => _serial(
+    () => _start(
+      userId: userId,
+      durationMinutes: durationMinutes,
+      packages: packages,
+      themeMode: themeMode,
+      endSoundOn: endSoundOn,
+    ),
+  );
+
+  Future<StartResult> _start({
+    required String userId,
+    required int durationMinutes,
+    required List<String> packages,
+    required ThemeMode themeMode,
+    required bool endSoundOn,
   }) async {
     final refuse = _debugSwitches.takeRefuse();
     final fail = _debugSwitches.takeFail();
 
-    final running = await _settleOpenSessions(userId);
+    final running = await _reconcile(userId);
     if (running != null) return StartResult(StartOutcome.started, running);
 
     final deviceId = _database.meta(deviceIdKey) ?? 'unknown';
@@ -100,25 +123,10 @@ class SessionRepository {
     return StartResult(StartOutcome.started, active);
   }
 
-  Future<FocusSession?> running(String userId) async {
-    final active = await forUser(userId, statuses: {SessionStatus.active});
-    final newest = active.firstOrNull;
-    if (newest == null) return null;
-    if (_clock() >= newest.endsAt) return newest;
-    final String? nativeId;
-    try {
-      nativeId = (await _blocker.getActiveSession())?.sessionId;
-    } on Object catch (error, stack) {
-      _report(error, stack, 'reading the native session');
-      return newest;
-    }
-    if (nativeId == newest.id) return newest;
-    final cancelled = SessionRules.cancel(newest, now: _clock());
-    await _trySave(cancelled, 'saving a session native no longer has');
-    return null;
-  }
+  Future<FocusSession> end(FocusSession session) =>
+      _serial(() => _end(session));
 
-  Future<FocusSession> end(FocusSession session) async {
+  Future<FocusSession> _end(FocusSession session) async {
     await _blocker.endSession();
     final ended = SessionRules.cancel(session, now: _clock());
     await _trySave(ended, 'saving an ended session');
@@ -131,25 +139,116 @@ class SessionRepository {
     return completed;
   }
 
-  Future<FocusSession?> _settleOpenSessions(String userId) async {
+  Future<FocusSession?> reconcile(String userId) =>
+      _serial(() => _reconcile(userId));
+
+  Future<FocusSession?> _reconcile(String userId) async {
     final open = await forUser(
       userId,
       statuses: {SessionStatus.pending, SessionStatus.active},
     );
     if (open.isEmpty) return null;
-    final nativeId = await _nativeSessionId();
+    final native = await _readNative();
     final now = _clock();
     FocusSession? running;
     for (final session in open) {
-      final settled = SessionRules.reconcile(
-        session,
-        nativeSessionId: nativeId,
-        now: now,
-      );
-      if (settled != session) await save(settled);
-      if (SessionRules.isRunning(settled, now: now)) running = settled;
+      final settled = native.ok
+          ? SessionRules.reconcile(
+              session,
+              nativeSessionId: native.sessionId,
+              now: now,
+            )
+          : _settleWithoutNative(session, now);
+      if (settled != session) {
+        await _trySave(settled, 'saving a reconciled session');
+      }
+      if (SessionRules.isRunning(settled, now: now)) running ??= settled;
     }
     return running;
+  }
+
+  FocusSession _settleWithoutNative(FocusSession session, int now) =>
+      session.status == SessionStatus.active && now >= session.endsAt
+      ? SessionRules.expire(session, now: now)
+      : session;
+
+  Future<void> releaseOtherUsersSession(String userId) =>
+      _serial(() => _releaseOtherUsersSession(userId));
+
+  Future<void> _releaseOtherUsersSession(String userId) async {
+    try {
+      final native = await _readNative();
+      final sessionId = native.sessionId;
+      if (!native.ok || sessionId == null) return;
+      final row = await _database.session(sessionId);
+      if (row != null) {
+        final owner = _tryFromRow(row);
+        if (owner == null || owner.userId == userId) return;
+        await _endNative();
+        if (owner.status.isFinished) return;
+        final now = _clock();
+        final started = owner.status == SessionStatus.pending
+            ? SessionRules.activate(owner, now: now)
+            : owner;
+        await _trySave(
+          SessionRules.cancel(started, now: now),
+          'cancelling another account\'s session',
+        );
+        return;
+      }
+      await _endNative();
+    } on Object catch (error, stack) {
+      _report(error, stack, 'checking whose session native has');
+    }
+  }
+
+  Future<int?> nativeSessionEndsAt() async {
+    try {
+      final native = await _blocker.getActiveSession();
+      if (native == null || native.endsAtMillis <= _clock()) return null;
+      return native.endsAtMillis;
+    } on Object catch (error, stack) {
+      _report(error, stack, 'reading the native session');
+      return null;
+    }
+  }
+
+  Future<void> leavePendingForDebug({
+    required String userId,
+    required int durationMinutes,
+    required List<String> packages,
+    required ThemeMode themeMode,
+    required bool nativeStarted,
+  }) async {
+    if (!kDebugMode) return;
+    final pending = SessionRules.pending(
+      id: const Uuid().v4(),
+      userId: userId,
+      deviceId: _database.meta(deviceIdKey) ?? 'unknown',
+      durationMinutes: durationMinutes,
+      packages: packages,
+      now: _clock(),
+      allowDebugDuration: true,
+    );
+    await save(pending);
+    if (!nativeStarted) return;
+    await _blocker.startSession(
+      sessionId: pending.id,
+      endsAtMillis: pending.endsAt,
+      packages: pending.selectedPackages,
+      endSoundOn: false,
+      themeMode: themeMode,
+    );
+  }
+
+  Future<({bool ok, String? sessionId})> _readNative() async {
+    try {
+      final native = await _blocker.getActiveSession();
+      return (ok: true, sessionId: native?.sessionId);
+    } on Object catch (error, stack) {
+      _report(error, stack, 'reading the native session');
+      return (ok: false, sessionId: null);
+    }
   }
 
   Future<String?> _nativeSessionId() async {

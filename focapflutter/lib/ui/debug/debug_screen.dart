@@ -82,6 +82,20 @@ class DebugScreen extends ConsumerWidget {
                       : viewModel.writeDummySession,
                   child: const Text('Write a dummy session'),
                 ),
+                TextButton(
+                  onPressed: state.writingLocalData
+                      ? null
+                      : () =>
+                            viewModel.leavePendingSession(nativeStarted: true),
+                  child: const Text('Leave pending, native started'),
+                ),
+                TextButton(
+                  onPressed: state.writingLocalData
+                      ? null
+                      : () =>
+                            viewModel.leavePendingSession(nativeStarted: false),
+                  child: const Text('Leave pending, no native'),
+                ),
               ],
             ),
             const SizedBox(height: 8),
