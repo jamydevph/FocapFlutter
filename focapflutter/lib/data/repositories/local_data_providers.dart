@@ -24,13 +24,15 @@ final startDebugSwitchesProvider = Provider<StartDebugSwitches>((ref) {
   return switches;
 });
 
-final sessionRepositoryProvider = Provider<SessionRepository>(
-  (ref) => SessionRepository(
+final sessionRepositoryProvider = Provider<SessionRepository>((ref) {
+  final repository = SessionRepository(
     ref.watch(localDatabaseProvider),
     blocker: ref.watch(blockerPlatformProvider),
     debugSwitches: ref.watch(startDebugSwitchesProvider),
-  ),
-);
+  );
+  ref.onDispose(repository.dispose);
+  return repository;
+});
 
 final installedAppsRepositoryProvider = Provider<InstalledAppsRepository>(
   (ref) => InstalledAppsRepository(ref.watch(blockerPlatformProvider)),

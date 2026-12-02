@@ -16,7 +16,8 @@ enum SessionStatus {
 enum SessionEndReason {
   expired('expired'),
   userCancelled('user_cancelled'),
-  startFailed('start_failed');
+  startFailed('start_failed'),
+  accessibilityOff('accessibility_off');
 
   const SessionEndReason(this.value);
 

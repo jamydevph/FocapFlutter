@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
@@ -35,6 +36,11 @@ class SessionRepository {
   final BlockerPlatform _blocker;
   final StartDebugSwitches _debugSwitches;
   final int Function() _clock;
+  final _changes = StreamController<void>.broadcast();
+
+  Stream<void> get changes => _changes.stream;
+
+  void dispose() => _changes.close();
   Future<void> _queue = Future.value();
 
   Future<T> _serial<T>(Future<T> Function() work) {
@@ -324,8 +330,18 @@ class SessionRepository {
         ),
       );
 
-  Future<void> save(FocusSession session) =>
-      _database.upsertSession(_toRow(session));
+  Future<void> save(FocusSession session) async {
+    await _database.upsertSession(_toRow(session));
+    if (!_changes.isClosed) _changes.add(null);
+  }
+
+  Future<List<FocusSession>> finished(String userId) => forUser(
+    userId,
+    statuses: {
+      for (final status in SessionStatus.values)
+        if (status.isFinished) status,
+    },
+  );
 
   Future<FocusSession?> byId(String id) async {
     final row = await _database.session(id);

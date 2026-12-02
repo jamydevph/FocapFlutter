@@ -51,7 +51,7 @@ abstract final class SessionRules {
     now: now,
     status: SessionStatus.failed,
     allowDebugDuration: allowDebugDuration,
-  ).copyWith(endedAt: now, endReason: SessionEndReason.startFailed);
+  ).copyWith(endedAt: now, endReason: SessionEndReason.accessibilityOff);
 
   static FocusSession activate(FocusSession session, {required int now}) {
     _require(
