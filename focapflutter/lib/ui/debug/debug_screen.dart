@@ -96,6 +96,10 @@ class DebugScreen extends ConsumerWidget {
                             viewModel.leavePendingSession(nativeStarted: false),
                   child: const Text('Leave pending, no native'),
                 ),
+                TextButton(
+                  onPressed: state.writingLocalData ? null : viewModel.pushNow,
+                  child: const Text('Push sessions now'),
+                ),
               ],
             ),
             const SizedBox(height: 8),

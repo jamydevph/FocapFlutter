@@ -13,6 +13,7 @@ import 'package:focapflutter/data/repositories/account_repository.dart';
 import 'package:focapflutter/data/repositories/account_repository_provider.dart';
 import 'package:focapflutter/data/repositories/auth_repository_provider.dart';
 import 'package:focapflutter/data/repositories/local_data_providers.dart';
+import 'package:focapflutter/data/repositories/sync_repository_provider.dart';
 import 'package:focapflutter/data/services/blocker/android_blocker_platform.dart';
 import 'package:focapflutter/data/services/blocker/blocker_platform.dart';
 import 'package:focapflutter/data/services/blocker/blocker_platform_provider.dart';
@@ -234,9 +235,18 @@ class DebugViewModel extends Notifier<DebugState> {
     final newest = sessions.isEmpty
         ? 'none'
         : '${sessions.first.id.substring(0, 8)} ${sessions.first.status.name}';
+    final unsynced = await ref
+        .read(sessionRepositoryProvider)
+        .unsynced(user.uid);
+    final push = ref.read(syncRepositoryProvider).lastPush?.name;
     return '${selections.length} selections ($blocked blocked), '
-        '${sessions.length} sessions, newest: $newest';
+        '${sessions.length} sessions, newest: $newest, '
+        '${unsynced.length} unsynced, last push: ${push ?? 'none yet'}';
   }
+
+  Future<void> pushNow() => _writeLocalData(() async {
+    await ref.read(syncRepositoryProvider).push();
+  });
 
   Future<void> toggleTestSelection() => _writeLocalData(() async {
     final repository = ref.read(appSelectionRepositoryProvider);

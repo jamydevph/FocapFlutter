@@ -162,6 +162,25 @@ class LocalDatabase {
     );
   }
 
+  Future<List<Map<String, Object?>>> unsyncedSessions({
+    required String userId,
+    required List<String> statuses,
+  }) => _db.query(
+    sessionsTable,
+    where:
+        'user_id = ? AND synced = 0 AND status IN '
+        '(${List.filled(statuses.length, '?').join(', ')})',
+    whereArgs: [userId, ...statuses],
+    orderBy: 'started_at ASC',
+  );
+
+  Future<void> setSessionSynced(String id, int synced) => _db.update(
+    sessionsTable,
+    {'synced': synced},
+    where: 'id = ?',
+    whereArgs: [id],
+  );
+
   Future<Map<String, Object?>?> session(String id) async {
     final rows = await _db.query(
       sessionsTable,

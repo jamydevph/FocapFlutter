@@ -24,10 +24,23 @@ service cloud.firestore {
     }
     match /users/{uid}/focusSessions/{id} {
       allow create: if request.auth != null && request.auth.uid == uid
-        && request.resource.data.status in ['completed', 'cancelled', 'failed']
+        && request.resource.data.keys().hasOnly(['deviceId', 'durationMinutes', 'startedAt', 'endsAt', 'endedAt', 'status', 'endReason', 'appCount', 'createdAt'])
+        && request.resource.data.keys().hasAll(['deviceId', 'durationMinutes', 'startedAt', 'endsAt', 'endedAt', 'status', 'endReason', 'appCount', 'createdAt'])
+        && request.resource.data.deviceId is string
+        && ((request.resource.data.status == 'completed' && request.resource.data.endReason == 'expired')
+          || (request.resource.data.status == 'cancelled' && request.resource.data.endReason == 'user_cancelled')
+          || (request.resource.data.status == 'failed' && request.resource.data.endReason in ['start_failed', 'accessibility_off']))
+        && request.resource.data.startedAt is int
+        && request.resource.data.endsAt is int
+        && request.resource.data.endedAt is int
         && request.resource.data.endsAt > request.resource.data.startedAt
+        && request.resource.data.endedAt >= request.resource.data.startedAt
         && request.resource.data.durationMinutes is int
-        && request.resource.data.durationMinutes > 0;
+        && request.resource.data.durationMinutes > 0
+        && request.resource.data.durationMinutes <= 240
+        && request.resource.data.appCount is int
+        && request.resource.data.appCount >= 0
+        && request.resource.data.createdAt is int;
       allow update: if false;
     }
   }

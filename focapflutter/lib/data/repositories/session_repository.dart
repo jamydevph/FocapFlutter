@@ -343,6 +343,26 @@ class SessionRepository {
     },
   );
 
+  static const syncedValue = 1;
+  static const syncRejectedValue = 2;
+
+  Future<List<FocusSession>> unsynced(String userId) async {
+    final rows = await _database.unsyncedSessions(
+      userId: userId,
+      statuses: [
+        for (final status in SessionStatus.values)
+          if (status.isFinished) status.name,
+      ],
+    );
+    return [for (final row in rows) ?_tryFromRow(row)];
+  }
+
+  Future<void> markSynced(String id) =>
+      _database.setSessionSynced(id, syncedValue);
+
+  Future<void> markSyncRejected(String id) =>
+      _database.setSessionSynced(id, syncRejectedValue);
+
   Future<FocusSession?> byId(String id) async {
     final row = await _database.session(id);
     return row == null ? null : _tryFromRow(row);
