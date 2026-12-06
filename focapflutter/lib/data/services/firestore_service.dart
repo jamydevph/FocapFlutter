@@ -55,6 +55,41 @@ class FirestoreService {
     }
   });
 
+  static const connectionTimeout = Duration(seconds: 5);
+  static const permissionDenied = 'permission-denied';
+
+  Future<bool> isOnline() async {
+    try {
+      await _firestore
+          .collection('connection')
+          .doc('check')
+          .get(const GetOptions(source: Source.server))
+          .timeout(connectionTimeout);
+      return true;
+    } on TimeoutException {
+      return false;
+    } on FirebaseException catch (error) {
+      return error.code == permissionDenied;
+    }
+  }
+
+  DocumentReference<Map<String, dynamic>> _session(String uid, String id) =>
+      _user(uid).collection('focusSessions').doc(id);
+
+  Future<bool> sessionExists(String uid, String id) => _guard(() async {
+    final snapshot = await _session(
+      uid,
+      id,
+    ).get(const GetOptions(source: Source.server));
+    return snapshot.exists;
+  });
+
+  Future<void> createSession(
+    String uid,
+    String id,
+    Map<String, Object?> data,
+  ) => _guard(() => _session(uid, id).set(data));
+
   Future<T> _guard<T>(Future<T> Function() action) async {
     try {
       return await action().timeout(requestTimeout);

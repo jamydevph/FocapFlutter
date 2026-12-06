@@ -32,6 +32,14 @@ class SavedNames {
 
 enum AccountSync { synced, offline, lost, superseded }
 
+@immutable
+class AccountSyncResult {
+  const AccountSyncResult(this.uid, this.sync);
+
+  final String uid;
+  final AccountSync sync;
+}
+
 class AccountRepository {
   AccountRepository({
     required this._auth,
@@ -63,8 +71,15 @@ class AccountRepository {
   final PackageInfoService _packageInfo;
   final DateTime Function() _clock;
   final _namesController = StreamController<SavedNames>.broadcast();
+  final _resultsController = StreamController<AccountSyncResult>.broadcast();
 
   AccountSync? lastSync;
+  String? lastSyncUid;
+
+  Stream<AccountSyncResult> get results => _resultsController.stream;
+
+  bool hasSynced(String uid) =>
+      lastSync == AccountSync.synced && lastSyncUid == uid;
   var _generation = 0;
   Future<AccountSync> _queue = Future.value(AccountSync.synced);
 
@@ -110,13 +125,14 @@ class AccountRepository {
   Future<void> clearLoggedIn() => _preferences.setLoggedIn(false);
 
   Future<AccountSync> completeSignIn(UserProfile user) =>
-      _run((still) => _syncSignedIn(user, still));
+      _run(user.uid, (still) => _syncSignedIn(user, still));
 
   Future<AccountSync> completeRegister(
     UserProfile user, {
     required String firstName,
     required String lastName,
   }) => _run(
+    user.uid,
     (still) => _syncSignedIn(
       user,
       still,
@@ -276,9 +292,12 @@ class AccountRepository {
   }
 
   Future<AccountSync> _run(
+    String uid,
     Future<AccountSync> Function(bool Function() still) sync,
   ) {
     final generation = ++_generation;
+    lastSync = null;
+    lastSyncUid = null;
     bool still() => generation == _generation;
     final next = _queue.then((_) async {
       AccountSync result;
@@ -288,7 +307,13 @@ class AccountRepository {
         _report(error, stack, 'syncing the account');
         result = AccountSync.offline;
       }
-      if (result != AccountSync.superseded) lastSync = result;
+      if (result != AccountSync.superseded) {
+        lastSync = result;
+        lastSyncUid = uid;
+        if (!_resultsController.isClosed) {
+          _resultsController.add(AccountSyncResult(uid, result));
+        }
+      }
       return result;
     });
     _queue = next;
@@ -305,5 +330,8 @@ class AccountRepository {
         ),
       );
 
-  void dispose() => _namesController.close();
+  void dispose() {
+    _namesController.close();
+    _resultsController.close();
+  }
 }
