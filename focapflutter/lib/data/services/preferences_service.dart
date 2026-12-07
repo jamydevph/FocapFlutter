@@ -4,6 +4,10 @@ class PreferencesService {
   PreferencesService(this._prefs);
 
   static const loggedInKey = 'logged_in';
+  static const themeModeKey = 'theme_mode';
+  static const endSoundKey = 'end_sound';
+
+  static const _accountKeys = [loggedInKey, themeModeKey, endSoundKey];
 
   static const legacyAccountKeys = [
     'first_name',
@@ -12,7 +16,7 @@ class PreferencesService {
     'user_id',
   ];
 
-  static const keys = {loggedInKey, ...legacyAccountKeys};
+  static const keys = {..._accountKeys, ...legacyAccountKeys};
 
   static Future<PreferencesService> open() async => PreferencesService(
     await SharedPreferencesWithCache.create(
@@ -25,6 +29,12 @@ class PreferencesService {
   bool get loggedIn => _prefs.getBool(loggedInKey) ?? false;
 
   Future<void> setLoggedIn(bool value) => _prefs.setBool(loggedInKey, value);
+
+  Future<void> clearAccountValues() async {
+    for (final key in _accountKeys) {
+      await _prefs.remove(key);
+    }
+  }
 
   Map<String, String> legacyAccountValues() => {
     for (final key in legacyAccountKeys) key: ?_prefs.getString(key),

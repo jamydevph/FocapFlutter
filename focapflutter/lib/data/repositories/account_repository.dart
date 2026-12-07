@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:focapflutter/data/models/user_profile.dart';
 import 'package:focapflutter/data/services/auth_service.dart';
+import 'package:focapflutter/data/services/blocker/blocker_platform.dart';
 import 'package:focapflutter/data/services/device_info_service.dart';
 import 'package:focapflutter/data/services/firestore_service.dart';
 import 'package:focapflutter/data/services/local_database.dart';
@@ -48,6 +49,7 @@ class AccountRepository {
     required this._database,
     required this._deviceInfo,
     required this._packageInfo,
+    required this._blocker,
     DateTime Function()? clock,
   }) : _clock = clock ?? DateTime.now;
 
@@ -69,14 +71,18 @@ class AccountRepository {
   final LocalDatabase _database;
   final DeviceInfoService _deviceInfo;
   final PackageInfoService _packageInfo;
+  final BlockerPlatform _blocker;
   final DateTime Function() _clock;
   final _namesController = StreamController<SavedNames>.broadcast();
   final _resultsController = StreamController<AccountSyncResult>.broadcast();
+  final _clearedController = StreamController<void>.broadcast();
 
   AccountSync? lastSync;
   String? lastSyncUid;
 
   Stream<AccountSyncResult> get results => _resultsController.stream;
+
+  Stream<void> get cleared => _clearedController.stream;
 
   bool hasSynced(String uid) =>
       lastSync == AccountSync.synced && lastSyncUid == uid;
@@ -150,8 +156,11 @@ class AccountRepository {
     bool stale() => !still() || !_isCurrent(user);
 
     if (stale()) return AccountSync.superseded;
-    final sameUser = _database.meta(userIdKey) == user.uid;
-    if (!sameUser) {
+    final savedUid = _database.meta(userIdKey);
+    if (savedUid != null && savedUid != user.uid) {
+      await _clearDevice();
+      if (stale()) return AccountSync.superseded;
+    } else if (savedUid == null) {
       await _database.deleteMeta(const [firstNameKey, lastNameKey]);
       _publishNames();
     }
@@ -291,6 +300,25 @@ class AccountRepository {
     return trimmed.isEmpty ? null : trimmed;
   }
 
+  Future<void> clearLocalData() async {
+    _generation++;
+    lastSync = null;
+    lastSyncUid = null;
+    await _clearDevice();
+  }
+
+  Future<void> _clearDevice() async {
+    try {
+      await _blocker.endSession();
+    } on Object catch (error, stack) {
+      _report(error, stack, 'ending the native session while clearing');
+    }
+    await _database.clearAll();
+    await _preferences.clearAccountValues();
+    _publishNames();
+    if (!_clearedController.isClosed) _clearedController.add(null);
+  }
+
   Future<AccountSync> _run(
     String uid,
     Future<AccountSync> Function(bool Function() still) sync,
@@ -333,5 +361,6 @@ class AccountRepository {
   void dispose() {
     _namesController.close();
     _resultsController.close();
+    _clearedController.close();
   }
 }
