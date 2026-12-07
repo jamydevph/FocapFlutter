@@ -174,6 +174,32 @@ class LocalDatabase {
     orderBy: 'started_at ASC',
   );
 
+  Future<void> insertSessionsIfMissing(List<Map<String, Object?>> rows) async {
+    if (rows.isEmpty) return;
+    final batch = _db.batch();
+    for (final row in rows) {
+      batch.insert(
+        sessionsTable,
+        row,
+        conflictAlgorithm: ConflictAlgorithm.ignore,
+      );
+    }
+    await batch.commit(noResult: true);
+  }
+
+  Future<void> clearAll() async {
+    await _db.transaction((txn) async {
+      await txn.delete(sessionsTable);
+      await txn.delete(selectionsTable);
+      await txn.delete(
+        metaTable,
+        where: 'key != ?',
+        whereArgs: [schemaVersionKey],
+      );
+    });
+    _meta.removeWhere((key, _) => key != schemaVersionKey);
+  }
+
   Future<void> setSessionSynced(String id, int synced) => _db.update(
     sessionsTable,
     {'synced': synced},

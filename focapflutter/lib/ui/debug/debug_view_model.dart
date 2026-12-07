@@ -238,10 +238,14 @@ class DebugViewModel extends Notifier<DebugState> {
     final unsynced = await ref
         .read(sessionRepositoryProvider)
         .unsynced(user.uid);
-    final push = ref.read(syncRepositoryProvider).lastPush?.name;
+    final sync = ref.read(syncRepositoryProvider);
+    final push = sync.lastPush?.name;
+    final pull = sync.lastPull?.name;
+    final pulled = sync.historyPulled(user.uid) ? 'yes' : 'no';
     return '${selections.length} selections ($blocked blocked), '
         '${sessions.length} sessions, newest: $newest, '
-        '${unsynced.length} unsynced, last push: ${push ?? 'none yet'}';
+        '${unsynced.length} unsynced, last push: ${push ?? 'none yet'}, '
+        'history pulled: $pulled, last pull: ${pull ?? 'none yet'}';
   }
 
   Future<void> pushNow() => _writeLocalData(() async {

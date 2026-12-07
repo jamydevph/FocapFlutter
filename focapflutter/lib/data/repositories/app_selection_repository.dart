@@ -49,6 +49,10 @@ class AppSelectionRepository {
     return removed;
   }
 
+  void notifyChanged() {
+    if (!_changes.isClosed) _changes.add(null);
+  }
+
   void dispose() => _changes.close();
 
   AppSelection _fromRow(Map<String, Object?> row) => AppSelection(

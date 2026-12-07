@@ -84,6 +84,16 @@ class FirestoreService {
     return snapshot.exists;
   });
 
+  Future<List<({String id, Map<String, Object?> data})>> sessions(String uid) =>
+      _guard(() async {
+        final snapshot = await _user(uid)
+            .collection('focusSessions')
+            .get(const GetOptions(source: Source.server));
+        return [
+          for (final doc in snapshot.docs) (id: doc.id, data: doc.data()),
+        ];
+      });
+
   Future<void> createSession(
     String uid,
     String id,

@@ -16,9 +16,15 @@ final sessionSyncProvider = Provider<void>((ref) {
   final sync = ref.watch(syncRepositoryProvider);
   final sessions = ref.watch(sessionRepositoryProvider);
 
+  void pushAndPull() {
+    unawaited(sync.push());
+    final uid = auth.currentUser?.uid;
+    if (uid != null && !sync.historyPulled(uid)) unawaited(sync.pull());
+  }
+
   void pushIfSynced() {
     final uid = auth.currentUser?.uid;
-    if (uid != null && account.hasSynced(uid)) unawaited(sync.push());
+    if (uid != null && account.hasSynced(uid)) pushAndPull();
   }
 
   void syncOrPush() {
@@ -35,7 +41,7 @@ final sessionSyncProvider = Provider<void>((ref) {
   final results = account.results.listen((result) {
     if (result.sync == AccountSync.synced &&
         auth.currentUser?.uid == result.uid) {
-      unawaited(sync.push());
+      pushAndPull();
     }
   });
   final changes = sessions.changes.listen((_) => syncOrPush());

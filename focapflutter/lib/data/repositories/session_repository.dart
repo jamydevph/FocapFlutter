@@ -332,6 +332,16 @@ class SessionRepository {
 
   Future<void> save(FocusSession session) async {
     await _database.upsertSession(_toRow(session));
+    notifyChanged();
+  }
+
+  Future<void> restore(List<FocusSession> sessions) async {
+    await _database.insertSessionsIfMissing([
+      for (final session in sessions) _toRow(session),
+    ]);
+  }
+
+  void notifyChanged() {
     if (!_changes.isClosed) _changes.add(null);
   }
 
