@@ -100,6 +100,35 @@ class FirestoreService {
     Map<String, Object?> data,
   ) => _guard(() => _session(uid, id).set(data));
 
+  static const _batchLimit = 450;
+
+  Future<void> deleteUserData(String uid) async {
+    await _guard(_firestore.waitForPendingWrites);
+    for (final name in const ['focusSessions', 'devices']) {
+      await _deleteCollection(_user(uid).collection(name));
+    }
+    await _guard(() => _user(uid).delete());
+  }
+
+  Future<void> _deleteCollection(
+    CollectionReference<Map<String, dynamic>> collection,
+  ) async {
+    while (true) {
+      final docs = await _guard(() async {
+        final snapshot = await collection
+            .limit(_batchLimit)
+            .get(const GetOptions(source: Source.server));
+        return snapshot.docs;
+      });
+      if (docs.isEmpty) return;
+      final batch = _firestore.batch();
+      for (final doc in docs) {
+        batch.delete(doc.reference);
+      }
+      await _guard(batch.commit);
+    }
+  }
+
   Future<T> _guard<T>(Future<T> Function() action) async {
     try {
       return await action().timeout(requestTimeout);

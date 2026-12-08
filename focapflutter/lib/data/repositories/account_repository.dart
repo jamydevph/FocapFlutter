@@ -307,6 +307,12 @@ class AccountRepository {
     await _clearDevice();
   }
 
+  Future<void> clearHeldLocalData() async {
+    lastSync = null;
+    lastSyncUid = null;
+    await _clearDevice();
+  }
+
   Future<void> _clearDevice() async {
     try {
       await _blocker.endSession();
@@ -317,6 +323,15 @@ class AccountRepository {
     await _preferences.clearAccountValues();
     _publishNames();
     if (!_clearedController.isClosed) _clearedController.add(null);
+  }
+
+  Future<T> holdSync<T>(Future<T> Function() work) {
+    final result = _queue.then((_) => work());
+    _queue = result.then(
+      (_) => AccountSync.superseded,
+      onError: (Object _) => AccountSync.superseded,
+    );
+    return result;
   }
 
   Future<AccountSync> _run(

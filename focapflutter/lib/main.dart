@@ -1,4 +1,7 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:focapflutter/app.dart';
@@ -18,6 +21,7 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
   FirestoreService.configure();
+  if (kDebugMode && _useFirebaseEmulator) await _connectEmulator();
   final preferences = await PreferencesService.open();
   final LocalDatabase database;
   try {
@@ -46,6 +50,14 @@ Future<void> main() async {
       child: const FocapApp(),
     ),
   );
+}
+
+const _useFirebaseEmulator = bool.fromEnvironment('FOCAP_EMULATOR');
+const _emulatorHost = '10.0.2.2';
+
+Future<void> _connectEmulator() async {
+  await FirebaseAuth.instance.useAuthEmulator(_emulatorHost, 9099);
+  FirebaseFirestore.instance.useFirestoreEmulator(_emulatorHost, 8080);
 }
 
 void _reportStartup(Object error, StackTrace stack, String action) =>

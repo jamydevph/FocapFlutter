@@ -27,6 +27,44 @@ class PermissionRepository {
     }
   }
 
+  Future<bool> areNotificationsEnabled() async {
+    try {
+      return await _blocker.areNotificationsEnabled();
+    } on Object catch (error, stack) {
+      _report(error, stack, 'reading the notification switch');
+      return true;
+    }
+  }
+
+  Future<bool> canScheduleExactAlarms() async {
+    try {
+      return await _blocker.canScheduleExactAlarms();
+    } on Object catch (error, stack) {
+      _report(error, stack, 'reading the exact alarm switch');
+      return true;
+    }
+  }
+
+  Future<bool> openNotificationSettings() async {
+    try {
+      await _blocker.openNotificationSettings();
+      return true;
+    } on Object catch (error, stack) {
+      _report(error, stack, 'opening notification settings');
+      return false;
+    }
+  }
+
+  Future<bool> openExactAlarmSettings() async {
+    try {
+      await _blocker.openExactAlarmSettings();
+      return true;
+    } on Object catch (error, stack) {
+      _report(error, stack, 'opening Alarms & reminders');
+      return false;
+    }
+  }
+
   void _report(Object error, StackTrace stack, String action) =>
       FlutterError.reportError(
         FlutterErrorDetails(

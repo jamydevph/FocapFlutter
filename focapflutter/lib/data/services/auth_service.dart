@@ -48,6 +48,25 @@ class AuthService {
     await user.updateDisplayName(displayName);
   });
 
+  Future<void> reauthenticate(String password) => _timed(() async {
+    final user = _auth.currentUser;
+    final email = user?.email;
+    if (user == null || email == null) {
+      throw const AuthServiceException(AuthServiceException.missingUser);
+    }
+    await user.reauthenticateWithCredential(
+      EmailAuthProvider.credential(email: email, password: password),
+    );
+  });
+
+  Future<void> deleteCurrentUser() => _guard(() async {
+    final user = _auth.currentUser;
+    if (user == null) {
+      throw const AuthServiceException(AuthServiceException.missingUser);
+    }
+    await user.delete();
+  });
+
   Future<UserProfile> signIn({
     required String email,
     required String password,

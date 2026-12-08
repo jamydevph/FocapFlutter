@@ -1,0 +1,19 @@
+{
+  "note": "Accounts for the local Firebase emulator only (firebase emulators:start, debug builds with --dart-define=FOCAP_EMULATOR=true). They do not exist on the real Firebase project.",
+  "accounts": [
+    {
+      "label": "emulator C",
+      "firstName": "Test",
+      "lastName": "Charlie",
+      "email": "test.c@focap.test",
+      "password": "FtA20eS5UefCA69!"
+    },
+    {
+      "label": "emulator D (deletion)",
+      "firstName": "Test",
+      "lastName": "Delta",
+      "email": "test.d@focap.test",
+      "password": "Ftq6jpbgcbUENA9!"
+    }
+  ]
+}

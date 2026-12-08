@@ -1,3 +1,4 @@
+import 'package:flutter/material.dart' show ThemeMode;
 import 'package:shared_preferences/shared_preferences.dart';
 
 class PreferencesService {
@@ -29,6 +30,23 @@ class PreferencesService {
   bool get loggedIn => _prefs.getBool(loggedInKey) ?? false;
 
   Future<void> setLoggedIn(bool value) => _prefs.setBool(loggedInKey, value);
+
+  ThemeMode get themeMode => switch (_prefs.getString(themeModeKey)) {
+    'light' => ThemeMode.light,
+    'dark' => ThemeMode.dark,
+    _ => ThemeMode.system,
+  };
+
+  Future<void> setThemeMode(ThemeMode mode) =>
+      _prefs.setString(themeModeKey, switch (mode) {
+        ThemeMode.light => 'light',
+        ThemeMode.dark => 'dark',
+        ThemeMode.system => 'auto',
+      });
+
+  bool get endSound => _prefs.getBool(endSoundKey) ?? true;
+
+  Future<void> setEndSound(bool value) => _prefs.setBool(endSoundKey, value);
 
   Future<void> clearAccountValues() async {
     for (final key in _accountKeys) {

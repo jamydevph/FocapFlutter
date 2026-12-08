@@ -215,6 +215,7 @@ class StartFocusViewModel extends Notifier<StartFocusState> {
         durationMinutes: minutes,
         packages: packages.toList()..sort(),
         themeMode: themeMode,
+        endSoundOn: ref.read(preferencesServiceProvider).endSound,
       );
       if (!ref.mounted) return result.outcome;
       if (result.outcome == StartOutcome.refused) {
