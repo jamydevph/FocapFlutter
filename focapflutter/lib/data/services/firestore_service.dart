@@ -40,6 +40,9 @@ class FirestoreService {
   Future<void> createUser(String uid, Map<String, Object?> data) =>
       _guard(() => _user(uid).set(data));
 
+  Future<void> mergeUser(String uid, Map<String, Object?> data) =>
+      _guard(() => _user(uid).set(data, SetOptions(merge: true)));
+
   Future<void> upsertDevice(
     String uid,
     String deviceId, {

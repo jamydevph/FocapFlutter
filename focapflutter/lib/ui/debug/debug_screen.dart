@@ -6,6 +6,7 @@ import 'package:focapflutter/core/theme/app_shape.dart';
 import 'package:focapflutter/core/theme/app_typography.dart';
 import 'package:focapflutter/data/models/app_info.dart';
 import 'package:focapflutter/ui/debug/debug_view_model.dart';
+import 'package:focapflutter/ui/debug/profile_switches_section.dart';
 import 'package:focapflutter/ui/debug/session_rules_debug_section.dart';
 import 'package:focapflutter/ui/debug/start_switches_section.dart';
 import 'package:focapflutter/ui/debug/sync_switches_section.dart';
@@ -107,6 +108,8 @@ class DebugScreen extends ConsumerWidget {
             const StartSwitchesSection(),
             const SizedBox(height: 8),
             const SyncSwitchesSection(),
+            const SizedBox(height: 8),
+            const ProfileSwitchesSection(),
             const SizedBox(height: 8),
             const SessionRulesDebugSection(),
             const SizedBox(height: 16),
