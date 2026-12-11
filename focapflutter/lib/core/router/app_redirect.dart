@@ -38,6 +38,7 @@ String? appRedirect(
   required bool signedIn,
   required bool accessibilityOn,
   required SessionRoute session,
+  required bool nameRequired,
 }) {
   final location = state.matchedLocation;
   final isPublic = AppRoutes.public.contains(location);
@@ -49,10 +50,17 @@ String? appRedirect(
         : AppRoutes.permissions;
   }
   if (location == AppRoutes.permissions) return AppRoutes.dashboard;
-  return switch (session) {
+  final sessionRedirect = switch (session) {
     SessionRoute.running when location == AppRoutes.dashboard =>
       AppRoutes.session,
     SessionRoute.none when location == AppRoutes.session => AppRoutes.dashboard,
     _ => null,
   };
+  if (sessionRedirect != null) return sessionRedirect;
+  if (nameRequired &&
+      session == SessionRoute.none &&
+      !AppRoutes.reachableWhileNameMissing.contains(location)) {
+    return AppRoutes.editProfile;
+  }
+  return null;
 }

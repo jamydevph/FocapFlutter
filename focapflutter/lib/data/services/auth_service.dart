@@ -59,6 +59,14 @@ class AuthService {
     );
   });
 
+  Future<void> sendEmailChangeLink(String newEmail) => _timed(() async {
+    final user = _auth.currentUser;
+    if (user == null) {
+      throw const AuthServiceException(AuthServiceException.missingUser);
+    }
+    await user.verifyBeforeUpdateEmail(newEmail);
+  });
+
   Future<void> deleteCurrentUser() => _guard(() async {
     final user = _auth.currentUser;
     if (user == null) {

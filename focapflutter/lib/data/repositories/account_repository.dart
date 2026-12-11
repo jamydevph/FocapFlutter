@@ -76,6 +76,8 @@ class AccountRepository {
   final _namesController = StreamController<SavedNames>.broadcast();
   final _resultsController = StreamController<AccountSyncResult>.broadcast();
   final _clearedController = StreamController<void>.broadcast();
+  final _nameRequiredController = StreamController<bool>.broadcast();
+  var _nameRequired = false;
 
   AccountSync? lastSync;
   String? lastSyncUid;
@@ -101,6 +103,20 @@ class AccountRepository {
   }
 
   Stream<SavedNames> get savedNamesChanges => _namesController.stream;
+
+  bool get nameRequired => _nameRequired;
+
+  Stream<bool> get nameRequiredChanges => _nameRequiredController.stream;
+
+  void _setNameRequired(bool required) {
+    if (_nameRequired == required) return;
+    _nameRequired = required;
+    if (!_nameRequiredController.isClosed) {
+      _nameRequiredController.add(required);
+    }
+  }
+
+  Future<void> saveEditedNames(SavedNames names) => _saveNames(names);
 
   static Future<void> moveLegacyAccountValues(
     PreferencesService preferences,
@@ -230,19 +246,54 @@ class AccountRepository {
       lastName: _text(doc?['lastName']),
     );
     if (doc != null) {
-      if (remote.isComplete) await _saveNames(remote);
+      await _catchUpEmail(user.uid, doc);
+      if (stale()) return AccountSync.superseded;
+      if (remote.isComplete) {
+        await _saveNames(remote);
+        await _matchDisplayName(remote);
+      } else if (!savedNames.isComplete) {
+        _setNameRequired(true);
+      }
       return AccountSync.synced;
     }
 
     final local = savedNames;
-    if (local.isComplete) {
-      try {
-        await _firestore.createUser(user.uid, _profileDoc(user, local));
-      } on FirestoreServiceException {
-        return AccountSync.offline;
-      }
+    if (!local.isComplete) {
+      _setNameRequired(true);
+      return AccountSync.synced;
+    }
+    try {
+      await _firestore.createUser(user.uid, _profileDoc(user, local));
+    } on FirestoreServiceException {
+      return AccountSync.offline;
     }
     return AccountSync.synced;
+  }
+
+  Future<void> _matchDisplayName(SavedNames names) async {
+    final fullName = '${names.firstName} ${names.lastName}';
+    if (_auth.currentUser?.displayName == fullName) return;
+    try {
+      await _auth.updateDisplayName(fullName);
+    } on AuthServiceException catch (error, stack) {
+      _report(error, stack, 'matching the display name');
+    }
+  }
+
+  Future<void> _catchUpEmail(String uid, Map<String, Object?> doc) async {
+    final email = _auth.currentUser?.email;
+    if (email == null || email.isEmpty || doc['email'] == email) return;
+    if (doc['firstName'] is! String || doc['lastName'] is! String) return;
+    final now = _clock().millisecondsSinceEpoch;
+    try {
+      await _firestore.mergeUser(uid, {
+        'email': email,
+        'updatedAt': now,
+        if (doc['createdAt'] is! int) 'createdAt': now,
+      });
+    } on FirestoreServiceException catch (error, stack) {
+      _report(error, stack, 'updating the profile email');
+    }
   }
 
   Future<AccountSync> _upsertDevice(String uid, String deviceId) async {
@@ -289,6 +340,7 @@ class AccountRepository {
       firstNameKey: names.firstName ?? '',
       lastNameKey: names.lastName ?? '',
     });
+    if (names.isComplete) _setNameRequired(false);
     _publishNames();
   }
 
@@ -321,6 +373,7 @@ class AccountRepository {
     }
     await _database.clearAll();
     await _preferences.clearAccountValues();
+    _setNameRequired(false);
     _publishNames();
     if (!_clearedController.isClosed) _clearedController.add(null);
   }
@@ -377,5 +430,6 @@ class AccountRepository {
     _namesController.close();
     _resultsController.close();
     _clearedController.close();
+    _nameRequiredController.close();
   }
 }

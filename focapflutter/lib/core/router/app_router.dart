@@ -6,6 +6,7 @@ import 'package:focapflutter/core/router/app_redirect.dart';
 import 'package:focapflutter/core/router/app_routes.dart';
 import 'package:focapflutter/core/session/active_session.dart';
 import 'package:focapflutter/data/models/focus_session.dart';
+import 'package:focapflutter/data/repositories/profile_repository_provider.dart';
 import 'package:focapflutter/ui/app_selection/app_selection_screen.dart';
 import 'package:focapflutter/ui/dashboard/dashboard_screen.dart';
 import 'package:focapflutter/ui/debug/debug_screen.dart';
@@ -30,6 +31,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       signedIn: ref.read(isSignedInProvider),
       accessibilityOn: ref.read(accessibilityEnabledProvider),
       session: _sessionRoute(ref.read(activeSessionProvider)),
+      nameRequired: ref.read(nameRequiredProvider),
     ),
     onException: (context, state, router) => router.go(AppRoutes.dashboard),
     routes: [
@@ -108,6 +110,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
     ..listen(isSignedInProvider, (previous, next) => router.refresh())
     ..listen(accessibilityEnabledProvider, (previous, next) => router.refresh())
     ..listen(activeSessionProvider, (previous, next) => router.refresh())
+    ..listen(nameRequiredProvider, (previous, next) => router.refresh())
     ..listen(sessionJumpProvider, (previous, next) {
       final running =
           _sessionRoute(ref.read(activeSessionProvider)) ==
