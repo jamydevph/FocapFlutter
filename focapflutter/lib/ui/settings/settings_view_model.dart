@@ -9,6 +9,7 @@ import 'package:focapflutter/data/repositories/account_repository_provider.dart'
 import 'package:focapflutter/data/repositories/auth_repository_provider.dart';
 import 'package:focapflutter/data/repositories/logout_repository.dart';
 import 'package:focapflutter/data/repositories/logout_repository_provider.dart';
+import 'package:focapflutter/data/repositories/privacy_policy_repository_provider.dart';
 
 enum LogoutResult { loggedOut, sessionRunning, offline, saveFailed, failed }
 
@@ -46,6 +47,9 @@ class SettingsViewModel extends Notifier<bool> {
     keepAlive.close();
     return result;
   }
+
+  Future<bool> openPrivacyPolicy() =>
+      ref.read(privacyPolicyRepositoryProvider).open();
 }
 
 @immutable
