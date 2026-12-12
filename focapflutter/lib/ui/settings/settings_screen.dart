@@ -35,7 +35,7 @@ class SettingsScreen extends ConsumerWidget {
   static const failedMessage = "Couldn't log out. Try again.";
   static const deleteFailedMessage =
       "Couldn't delete your account. You're still logged in. Try again.";
-  static const privacyMessage = "The privacy policy isn't available yet.";
+  static const privacyMessage = "Couldn't open the privacy policy.";
   static const openFailedMessage = "Couldn't open Android settings.";
   static const footer =
       'Focap is a self-control tool. You can always end a session early.';
@@ -92,7 +92,7 @@ class SettingsScreen extends ConsumerWidget {
                   ),
                   const SizedBox(height: 16),
                   _Actions(
-                    onPrivacy: () => _showError(context, privacyMessage),
+                    onPrivacy: () => _openPrivacyPolicy(context, ref),
                     onLogOut: () => _logOut(context, ref),
                     onDelete: () => _deleteAccount(context, ref),
                   ),
@@ -157,6 +157,13 @@ class SettingsScreen extends ConsumerWidget {
       case LogoutResult.loggedOut || null:
         break;
     }
+  }
+
+  Future<void> _openPrivacyPolicy(BuildContext context, WidgetRef ref) async {
+    final opened = await ref
+        .read(settingsViewModelProvider.notifier)
+        .openPrivacyPolicy();
+    if (!opened && context.mounted) _showError(context, privacyMessage);
   }
 
   Future<void> _deleteAccount(BuildContext context, WidgetRef ref) async {
