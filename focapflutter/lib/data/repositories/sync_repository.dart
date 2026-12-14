@@ -152,7 +152,7 @@ class SyncRepository {
     final restored = [
       for (final doc in docs) ?_restored(uid, doc.id, doc.data, now),
     ];
-    await _sessions.restore(restored);
+    await _sessions.restore(restored, stillWanted: () => _currentUid() == uid);
     if (_currentUid() != uid) return SyncPull.signedOut;
     await _database.setMeta({historyPulledKey: uid});
     _sessions.notifyChanged();

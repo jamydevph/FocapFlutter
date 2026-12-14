@@ -335,10 +335,13 @@ class SessionRepository {
     notifyChanged();
   }
 
-  Future<void> restore(List<FocusSession> sessions) async {
+  Future<void> restore(
+    List<FocusSession> sessions, {
+    bool Function()? stillWanted,
+  }) async {
     await _database.insertSessionsIfMissing([
       for (final session in sessions) _toRow(session),
-    ]);
+    ], stillWanted: stillWanted);
   }
 
   void notifyChanged() {
