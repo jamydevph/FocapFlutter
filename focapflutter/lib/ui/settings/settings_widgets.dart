@@ -420,10 +420,9 @@ class SettingsThemeRow extends StatelessWidget {
             foreground: colors.accentText,
           ),
           const SizedBox(width: 12),
-          Expanded(child: Text('Theme', style: _rowLabel(context))),
+          Text('Theme', softWrap: false, style: _rowLabel(context)),
           const SizedBox(width: 12),
-          Flexible(
-            flex: 0,
+          Expanded(
             child: FittedBox(
               fit: BoxFit.scaleDown,
               alignment: Alignment.centerRight,
