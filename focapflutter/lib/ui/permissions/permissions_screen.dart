@@ -11,6 +11,7 @@ import 'package:focapflutter/ui/auth/widgets/auth_layout.dart';
 import 'package:focapflutter/data/models/focus_session.dart';
 import 'package:focapflutter/ui/permissions/permissions_view_model.dart';
 import 'package:focapflutter/ui/session/end_session_sheet.dart';
+import 'package:focapflutter/ui/session/session_view_model.dart';
 import 'package:go_router/go_router.dart';
 
 class PermissionsScreen extends ConsumerWidget {
@@ -450,6 +451,7 @@ class _EndSessionActionState extends ConsumerState<_EndSessionAction> {
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
+    ref.watch(installedAppsByPackageProvider);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
