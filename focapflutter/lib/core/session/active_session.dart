@@ -21,6 +21,11 @@ class ActiveSession extends AsyncNotifier<FocusSession?> {
   @override
   Future<FocusSession?> build() async {
     final signedIn = ref.watch(isSignedInProvider);
+    final auth = ref.watch(authRepositoryProvider);
+    final loadedUid = auth.currentUser?.uid;
+    final userChanges = auth.authStateChanges.listen((user) {
+      if (user != null && user.uid != loadedUid) ref.invalidateSelf();
+    });
     final lifecycle = AppLifecycleListener(
       onHide: _markBackgrounded,
       onPause: _markBackgrounded,
@@ -29,6 +34,7 @@ class ActiveSession extends AsyncNotifier<FocusSession?> {
     ref.onDispose(() {
       _dueTimer?.cancel();
       lifecycle.dispose();
+      unawaited(userChanges.cancel());
     });
     final epoch = ++_epoch;
     if (!signedIn) return null;

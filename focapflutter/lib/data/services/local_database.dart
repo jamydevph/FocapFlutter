@@ -174,17 +174,23 @@ class LocalDatabase {
     orderBy: 'started_at ASC',
   );
 
-  Future<void> insertSessionsIfMissing(List<Map<String, Object?>> rows) async {
+  Future<void> insertSessionsIfMissing(
+    List<Map<String, Object?>> rows, {
+    bool Function()? stillWanted,
+  }) async {
     if (rows.isEmpty) return;
-    final batch = _db.batch();
-    for (final row in rows) {
-      batch.insert(
-        sessionsTable,
-        row,
-        conflictAlgorithm: ConflictAlgorithm.ignore,
-      );
-    }
-    await batch.commit(noResult: true);
+    await _db.transaction((txn) async {
+      if (stillWanted != null && !stillWanted()) return;
+      final batch = txn.batch();
+      for (final row in rows) {
+        batch.insert(
+          sessionsTable,
+          row,
+          conflictAlgorithm: ConflictAlgorithm.ignore,
+        );
+      }
+      await batch.commit(noResult: true);
+    });
   }
 
   Future<void> clearAll() async {
