@@ -9,11 +9,32 @@
       "password": "FtA20eS5UefCA69!"
     },
     {
-      "label": "emulator D (deletion)",
+      "label": "emulator D (deletion; deleted in QA 5.3, recreated with the Auth emulator signUp API)",
       "firstName": "Test",
       "lastName": "Delta",
       "email": "test.d@focap.test",
       "password": "Ftq6jpbgcbUENA9!"
+    },
+    {
+      "label": "emulator E (no name, QA 1.1c)",
+      "firstName": "",
+      "lastName": "",
+      "email": "test.e@focap.test",
+      "password": "5rbjESVKARUJQk9a"
+    },
+    {
+      "label": "emulator L (long names, QA 1.1 and 1.3c; deleted in QA 1.6d2, recreated with the Auth emulator signUp API)",
+      "firstName": "Maximilianoalexanderjonathan",
+      "lastName": "Dela Cruz-Villanueva-Santiago",
+      "email": "qa.long@focap.test",
+      "password": "QaCheck2026x"
+    },
+    {
+      "label": "emulator F (QA 1.6f; password reset in QA 1.5; deleted in QA 2.4c, recreated with the Auth emulator signUp API)",
+      "firstName": "Test",
+      "lastName": "Foxtrot",
+      "email": "test.f@focap.test",
+      "password": "QasQBG7FVFM0kP8"
     }
   ]
 }
